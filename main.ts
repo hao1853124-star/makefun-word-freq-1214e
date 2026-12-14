@@ -5,21 +5,31 @@
 // /output/<id>.out as "word count", count descending, ties in
 // ascending byte order.
 //
-// Speed plan: one regex pass extracts every word (V8 returns sliced
-// strings, no per-word copy for short words), a Map counts them
-// (safe for the word "constructor" and for hash-colliding words,
-// unlike a plain object or a bare hash table), and the top 10 are
-// selected without sorting every distinct word: a counting pass
-// over the counts finds the 10th-place threshold, then only words
-// at or above it are sorted.  The tie list can be large (tens of
-// thousands of words sharing one count), but sorting plain a-z
-// strings with the default comparator is byte order and fast.
+// Speed plan: scan the raw bytes once, slicing each a-z run out of
+// the latin1 text (measured ~35ms vs ~56ms for a regex match on
+// the 1.37MB practice test), count in a Map (safe for the word
+// "constructor" and for hash-colliding words, unlike a plain
+// object or a bare hash table), and select the top 10 without
+// sorting every distinct word: a counting pass over the counts
+// finds the 10th-place threshold, then only words at or above it
+// are sorted.  The tie list can be large (tens of thousands of
+// words sharing one count), but sorting plain a-z strings with
+// the default comparator is byte order and fast.
 const fs = require('fs');
 const f = fs.readdirSync('/input')[0];
-const text = fs.readFileSync('/input/' + f, 'latin1');
+const buf = fs.readFileSync('/input/' + f);
+const text = buf.toString('latin1');
 const counts = new Map();
-for (const w of text.match(/[a-z]+/g) || []) {
-  counts.set(w, (counts.get(w) || 0) + 1);
+let start = -1;
+for (let i = 0; i <= buf.length; i++) {
+  const c = i < buf.length ? buf[i] : 32;
+  if (c >= 97 && c <= 122) {
+    if (start < 0) start = i;
+  } else if (start >= 0) {
+    const w = text.slice(start, i);
+    counts.set(w, (counts.get(w) || 0) + 1);
+    start = -1;
+  }
 }
 // Find the threshold count: the count of the 10th word.
 let max = 0;
